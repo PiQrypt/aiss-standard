@@ -4,6 +4,9 @@
 #
 # Part of the AISS protocol specification.
 # Free to use, modify, and redistribute -- see root LICENSE for details.
+# sync: generated from piqrypt@v1.11.3 — do not edit manually
+# Source: https://github.com/piqrypt/piqrypt/blob/main//home/runner/work/piqrypt/piqrypt/piqrypt/aiss/a2a.py
+# To modify: edit in piqrypt, changes will be synced on next release
 
 """
 Agent-to-Agent (A2A) Interaction Protocol (RFC Section 16)
@@ -68,10 +71,16 @@ def _load_registry() -> Dict[str, Any]:
         return {}
 
 
+def _load_registry_strict() -> Dict[str, Any]:
+    """Charge le registre des pairs pour le modifier : fichier illisible = exception."""
+    from aiss import statefile
+    return statefile.read_json_strict(_registry_path(), dict, dict)
+
+
 def _save_registry(registry: Dict[str, Any]) -> None:
-    p = _registry_path()
-    p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(json.dumps(registry, indent=2))
+    """Écriture atomique ; appeler sous statefile.locked(_registry_path())."""
+    from aiss import statefile
+    statefile.atomic_write_json(_registry_path(), registry, indent=2)
 
 
 def register_peer(peer_identity: Dict[str, Any]) -> None:
@@ -81,17 +90,19 @@ def register_peer(peer_identity: Dict[str, Any]) -> None:
     Args:
         peer_identity: AISS identity document from peer
     """
-    registry = _load_registry()
+    from aiss import statefile
     agent_id = peer_identity["agent_id"]
 
-    registry[agent_id] = {
-        "identity": peer_identity,
-        "first_seen": int(time.time()),
-        "last_seen": int(time.time()),
-        "interaction_count": registry.get(agent_id, {}).get("interaction_count", 0) + 1,
-        "trust_score": registry.get(agent_id, {}).get("trust_score", 1.0),
-    }
-    _save_registry(registry)
+    with statefile.locked(_registry_path()):
+        registry = _load_registry_strict()
+        registry[agent_id] = {
+            "identity": peer_identity,
+            "first_seen": int(time.time()),
+            "last_seen": int(time.time()),
+            "interaction_count": registry.get(agent_id, {}).get("interaction_count", 0) + 1,
+            "trust_score": registry.get(agent_id, {}).get("trust_score", 1.0),
+        }
+        _save_registry(registry)
     logger.info(f"Peer registered: {agent_id[:16]}...")
 
 
@@ -454,7 +465,8 @@ def build_cosigned_handshake_event(
     event_copy = {k: v for k, v in event.items()}
     canonical = canonicalize(event_copy)
     signature = ed25519.sign(my_private_key, canonical)
-    event["signature"] = ed25519.encode_base58(signature)
+    # Base64 comme tout événement de chaîne : verify_signature lit du base64.
+    event["signature"] = ed25519.encode_base64(signature)
 
     logger.info("Co-signed handshake event created")
 
@@ -734,10 +746,15 @@ def update_peer_trust_score(agent_id: str) -> Optional[float]:
     events = load_events(agent_id=agent_id)
     result = compute_trust_score(agent_id, events)
 
-    registry[agent_id]["trust_score"] = result["trust_score"]
-    registry[agent_id]["trust_tier"] = result["tier"]
-    registry[agent_id]["last_scored"] = int(time.time())
-    _save_registry(registry)
+    from aiss import statefile
+    with statefile.locked(_registry_path()):
+        registry = _load_registry_strict()
+        if agent_id not in registry:
+            return None
+        registry[agent_id]["trust_score"] = result["trust_score"]
+        registry[agent_id]["trust_tier"] = result["tier"]
+        registry[agent_id]["last_scored"] = int(time.time())
+        _save_registry(registry)
 
     return result["trust_score"]
 

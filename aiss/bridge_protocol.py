@@ -4,7 +4,7 @@
 #
 # Part of the AISS protocol specification.
 # Free to use, modify, and redistribute — see root LICENSE for details.
-# sync: generated from piqrypt@v1.8.7 — do not edit manually
+# sync: generated from piqrypt@v1.11.3 — do not edit manually
 # Source: https://github.com/piqrypt/piqrypt/blob/main//home/runner/work/piqrypt/piqrypt/piqrypt/aiss/bridge_protocol.py
 # To modify: edit in piqrypt, changes will be synced on next release
 
@@ -130,6 +130,13 @@ class BridgeProtocol:
 
         # Timestamp de la dernière injection mémoire (pour injection delta)
         self._last_injection_ts: int = 0
+
+        if self._policy_path.exists():
+            logger.warning(
+                "[BridgeProtocol] Policy file found (%s): action blocking through "
+                "bridges is not effective in this version.",
+                self._policy_path,
+            )
 
     # ── 1. Mémoire injectée ──────────────────────────────────────────────────
 
