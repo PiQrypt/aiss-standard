@@ -40,7 +40,7 @@ Reference implementation (full stack):
     https://piqrypt.com
 """
 
-__version__ = "2.0.0"
+__version__ = "2.1.0"
 __author__  = "PiQrypt"
 __email__   = "contact@piqrypt.com"
 __license__ = "MIT"
