@@ -4,7 +4,7 @@
 #
 # Part of the AISS protocol specification.
 # Free to use, modify, and redistribute -- see root LICENSE for details.
-# sync: generated from piqrypt@v1.10.0 — do not edit manually
+# sync: generated from piqrypt@manual — do not edit manually
 # Source: https://github.com/piqrypt/piqrypt/blob/main//home/runner/work/piqrypt/piqrypt/piqrypt/aiss/signer.py
 # To modify: edit in piqrypt, changes will be synced on next release
 
@@ -38,6 +38,7 @@ ED25519_PRIVATE_KEY_SIZE = 32
 ED25519_SIGNATURE_SIZE = 64
 ML_DSA_65_PUBLIC_KEY_SIZE = 1952
 ML_DSA_65_PRIVATE_KEY_SIZE = 4032
+ML_DSA_65_SEED_SIZE = 32
 ML_DSA_65_SIGNATURE_SIZE = 3309
 
 _SIGNATURE_SIZES = {ED25519: ED25519_SIGNATURE_SIZE, ML_DSA_65: ML_DSA_65_SIGNATURE_SIZE}
@@ -96,11 +97,13 @@ class _InMemorySigner(Signer):
 
     _ALGORITHM = ""
     _PRIVATE_KEY_SIZE = 0
+    _PRIVATE_KEY_SIZES = ()
 
     def __init__(self, private_key, public_key: bytes):
-        if len(private_key) != self._PRIVATE_KEY_SIZE:
+        if len(private_key) not in self._PRIVATE_KEY_SIZES:
+            expected = " or ".join(str(n) for n in self._PRIVATE_KEY_SIZES)
             raise SignerError(
-                f"{self._ALGORITHM} private key must be {self._PRIVATE_KEY_SIZE} bytes, "
+                f"{self._ALGORITHM} private key must be {expected} bytes, "
                 f"got {len(private_key)}"
             )
         if len(public_key) != _PUBLIC_KEY_SIZES[self._ALGORITHM]:
@@ -140,6 +143,7 @@ class InMemoryEd25519Signer(_InMemorySigner):
 
     _ALGORITHM = ED25519
     _PRIVATE_KEY_SIZE = ED25519_PRIVATE_KEY_SIZE
+    _PRIVATE_KEY_SIZES = (ED25519_PRIVATE_KEY_SIZE,)
 
     def __init__(self, private_key, public_key: Optional[bytes] = None):
         if public_key is None:
@@ -162,12 +166,14 @@ class InMemoryEd25519Signer(_InMemorySigner):
 
 
 class InMemoryMlDsa65Signer(_InMemorySigner):
-    """Signataire ML-DSA-65 dont la clé privée (4032 octets) est en mémoire (bytearray).
+    """Signataire ML-DSA-65 dont la clé privée (4032 octets, ou graine de 32 octets) est en
+    mémoire (bytearray).
 
     La clé publique (1952 octets) est fournie : elle ne se déduit pas de la clé privée."""
 
     _ALGORITHM = ML_DSA_65
     _PRIVATE_KEY_SIZE = ML_DSA_65_PRIVATE_KEY_SIZE
+    _PRIVATE_KEY_SIZES = (ML_DSA_65_SEED_SIZE, ML_DSA_65_PRIVATE_KEY_SIZE)
 
     def __init__(self, private_key, public_key: bytes):
         super().__init__(private_key, public_key)

@@ -4,7 +4,7 @@
 #
 # Part of the AISS protocol specification.
 # Free to use, modify, and redistribute -- see root LICENSE for details.
-# sync: generated from piqrypt@v1.10.0 — do not edit manually
+# sync: generated from piqrypt@manual — do not edit manually
 # Source: https://github.com/piqrypt/piqrypt/blob/main//home/runner/work/piqrypt/piqrypt/piqrypt/aiss/key_store.py
 # To modify: edit in piqrypt, changes will be synced on next release
 
@@ -539,10 +539,10 @@ def encrypt_pq_private_key(
     p: int = _SCRYPT_P,
 ) -> bytes:
     """
-    Encrypt an ML-DSA-65 private key (4032 bytes) with format v2.
+    Encrypt an ML-DSA-65 private key (4032 bytes, or a 32-byte seed) with format v2.
 
     Args:
-        private_key_bytes: ML-DSA-65 secret key (4032 bytes exactement)
+        private_key_bytes: ML-DSA-65 secret key (4032 bytes expanded key, or 32-byte seed)
         passphrase:        Passphrase (str non vide, normalisée NFKC)
         n_log2:            log2(N) pour scrypt (défaut : log2(_SCRYPT_N))
         r, p:              paramètres scrypt
@@ -561,9 +561,10 @@ def encrypt_pq_private_key(
     il ne la supprime pas.
     """
     _v2_validate_passphrase(passphrase)
-    if len(private_key_bytes) != 4032:
+    if len(private_key_bytes) not in (32, 4032):
         raise ValueError(
-            f"ML-DSA-65 secret key doit faire 4032 bytes, reçu {len(private_key_bytes)}"
+            f"ML-DSA-65 secret key doit faire 32 (graine) ou 4032 bytes, "
+            f"reçu {len(private_key_bytes)}"
         )
     import math
     if n_log2 is None:
@@ -657,9 +658,9 @@ def decrypt_pq_private_key(encrypted_data: bytes, passphrase: str) -> bytes:
     finally:
         _secure_erase(aes_key)
 
-    if len(plaintext) != 4032:
+    if len(plaintext) not in (32, 4032):
         raise KeyFileCorruptedError(
-            f"v2: clé déchiffrée {len(plaintext)} bytes (attendu 4032 pour ML-DSA-65)"
+            f"v2: clé déchiffrée {len(plaintext)} bytes (attendu 32 ou 4032 pour ML-DSA-65)"
         )
     return plaintext
 

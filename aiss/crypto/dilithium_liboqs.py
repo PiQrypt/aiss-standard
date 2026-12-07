@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 PiQrypt Inc.
 # e-Soleau: DSO2026006483 (19/02/2026) -- DSO2026009143 (12/03/2026)
-# sync: generated from piqrypt@v1.10.0 — do not edit manually
+# sync: generated from piqrypt@manual — do not edit manually
 # Source: https://github.com/piqrypt/piqrypt/blob/main//home/runner/work/piqrypt/piqrypt/piqrypt/aiss/crypto/dilithium_liboqs.py
 # To modify: edit in piqrypt, changes will be synced on next release
 """
@@ -11,16 +11,21 @@ Implements the post-quantum signature scheme ML-DSA-65 (NIST FIPS 204).
 Supports multiple backends with automatic fallback:
   1. liboqs-python >= 0.12.0 (preferred, faster, C-based)
   2. dilithium-py >= 1.0.0   (fallback, pure Python)
+  3. cryptography >= 48      (native, "cryptography-native"; used when neither
+                              of the two above is available)
 
 Key sizes (FIPS 204):
   public key  : 1952 bytes
-  private key : 4032 bytes
+  private key : 4032 bytes (legacy expanded key, liboqs / dilithium-py)
+                32 bytes   (seed, the only form the native backend signs from)
   signature   : 3309 bytes
 
 Installation:
     pip install liboqs-python  # Preferred
     OR
     pip install dilithium-py   # Fallback
+    OR
+    pip install "cryptography>=48"   # Native, no C library to install
 
 Usage:
     from aiss.crypto import dilithium
@@ -38,6 +43,12 @@ AVAILABLE = False
 BACKEND_NAME = "unavailable"
 USE_LIBOQS = False
 USE_DILITHIUM_PY = False
+USE_NATIVE = False
+# True when cryptography exposes a working ML-DSA-65 (decided by a real self-test)
+NATIVE_AVAILABLE = False
+
+ML_DSA_65_SEED_SIZE = 32
+ML_DSA_65_LEGACY_SECRET_KEY_SIZE = 4032
 
 # Try liboqs first (preferred) - verify ML-DSA-65 is available (requires liboqs >= 0.12.0)
 try:
@@ -61,6 +72,25 @@ if not AVAILABLE:
         USE_DILITHIUM_PY = True
     except ImportError:
         pass
+
+# Native backend: cryptography >= 48. The decision rests on a real
+# generate / sign / verify round trip, not on the import (46: module absent,
+# 47: UnsupportedAlgorithm at first use).
+try:
+    from cryptography.hazmat.primitives.asymmetric import mldsa as _mldsa
+    _native_key = _mldsa.MLDSA65PrivateKey.generate()
+    _native_sig = _native_key.sign(b"aiss-self-test")
+    _native_key.public_key().verify(_native_sig, b"aiss-self-test")
+    NATIVE_AVAILABLE = True
+    del _native_key, _native_sig
+except Exception:  # ImportError, UnsupportedAlgorithm, AttributeError, ...
+    _mldsa = None
+
+# The native backend becomes the active one only when no legacy backend exists
+if not AVAILABLE and NATIVE_AVAILABLE:
+    AVAILABLE = True
+    BACKEND_NAME = "cryptography-native"
+    USE_NATIVE = True
 
 # Demo mode: evaluated lazily in _check_license to pick up all license sources
 EVENT_COUNT = 0
@@ -99,6 +129,7 @@ def _check_available():
             "Install one of:\n"
             "  pip install \"liboqs-python>=0.16.0.1\"  (recommended)\n"
             "  pip install dilithium-py>=1.0.0    (pure Python)\n"
+            "  pip install \"cryptography>=48\"      (native)\n"
         )
 
 
@@ -148,6 +179,11 @@ def generate_keypair() -> tuple[bytes, bytes]:
             # dilithium-py backend — returns (public, private), so we swap
             public_key, private_key = ML_DSA_65.keygen()
             return private_key, public_key
+
+        elif USE_NATIVE:
+            # native backend: the private key is the 32-byte seed
+            key = _mldsa.MLDSA65PrivateKey.generate()
+            return key.private_bytes_raw(), key.public_key().public_bytes_raw()
         else:
             raise CryptoBackendError("ML-DSA-65", "No backend available")
 
@@ -160,7 +196,8 @@ def sign(private_key: bytes, message: bytes) -> bytes:
     Sign a message with an ML-DSA-65 private key.
 
     Args:
-        private_key: ML-DSA-65 private key bytes
+        private_key: ML-DSA-65 private key bytes: the legacy 4032-byte expanded
+                     key (liboqs / dilithium-py) or a 32-byte seed (native)
         message: Message bytes to sign
 
     Returns:
@@ -173,6 +210,16 @@ def sign(private_key: bytes, message: bytes) -> bytes:
     _check_license()
 
     try:
+        if len(private_key) == ML_DSA_65_SEED_SIZE:
+            return _sign_with_seed(bytes(private_key), message)
+
+        if not (USE_LIBOQS or USE_DILITHIUM_PY):
+            raise CryptoBackendError(
+                "ML-DSA-65",
+                f"a {len(private_key)}-byte private key needs liboqs-python or "
+                "dilithium-py; the native backend signs only from a 32-byte seed"
+            )
+
         if USE_LIBOQS:
             # liboqs backend
             signer = oqs.Signature("ML-DSA-65", private_key)
@@ -186,6 +233,19 @@ def sign(private_key: bytes, message: bytes) -> bytes:
 
     except Exception as e:
         raise CryptoBackendError("ML-DSA-65", f"Signing failed: {e}")
+
+
+def _sign_with_seed(seed: bytes, message: bytes) -> bytes:
+    """Sign from a 32-byte seed: native backend, else dilithium-py key_derive."""
+    if NATIVE_AVAILABLE:
+        return _mldsa.MLDSA65PrivateKey.from_seed_bytes(seed).sign(message)
+    if USE_DILITHIUM_PY and hasattr(ML_DSA_65, "key_derive"):
+        _pk, sk = ML_DSA_65.key_derive(seed)
+        return ML_DSA_65.sign(sk, message)
+    raise CryptoBackendError(
+        "ML-DSA-65",
+        "a 32-byte seed needs the native backend (pip install \"cryptography>=48\")"
+    )
 
 
 def verify(public_key: bytes, message: bytes, signature: bytes) -> bool:
@@ -214,6 +274,13 @@ def verify(public_key: bytes, message: bytes, signature: bytes) -> bool:
         elif USE_DILITHIUM_PY:
             # dilithium-py backend
             return ML_DSA_65.verify(public_key, message, signature)
+
+        elif USE_NATIVE:
+            # native backend: InvalidSignature (or any error) means invalid
+            _mldsa.MLDSA65PublicKey.from_public_bytes(bytes(public_key)).verify(
+                bytes(signature), message
+            )
+            return True
         else:
             return False
 
@@ -258,6 +325,10 @@ def get_backend_info() -> dict:
         elif USE_DILITHIUM_PY:
             info["implementation"] = "dilithium-py (Python)"
             info["performance"] = "medium"
+        elif USE_NATIVE:
+            info["implementation"] = "cryptography (native)"
+            info["performance"] = "high"
+    info["native_available"] = NATIVE_AVAILABLE
 
     return info
 
