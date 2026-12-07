@@ -33,7 +33,7 @@ print(event["hash"])   # tamper-evident proof
 ```
 
 ```bash
-pip install aiss
+pip install "aiss-standard[post-quantum-native]"
 ```
 
 ---

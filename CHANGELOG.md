@@ -5,6 +5,26 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 
 ---
 
+## [2.1.0] — 2026-12
+
+### Added
+
+- AISS-2.1 hybrid signatures (Ed25519 + ML-DSA-65) available from a plain install:
+  `pip install "aiss-standard[post-quantum-native]"`.
+- Native ML-DSA-65 backend (`cryptography-native`, `cryptography>=48`): no C library to
+  install. It signs from a 32-byte seed; legacy 4032-byte keys keep working with
+  liboqs-python or dilithium-py. Encrypted key storage accepts both sizes.
+- `load_events`, `store_event` and `load_agent_pq_key` are exported at the top level.
+
+### Fixed
+
+- The dependency `rfc8785>=0.1.4,<0.2` is now declared: a fresh install failed at the
+  first AISS-2.1 signature.
+- `store_event` no longer logs `Index update failed ... EVENTS_ENC_DIR`: the missing
+  `EVENTS_ENC_DIR` constant is defined in `aiss.memory`.
+
+---
+
 ## [2.0.0] — 2026-04
 
 ### Overview

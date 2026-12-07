@@ -61,6 +61,7 @@ except ImportError:
 # ─── Base paths ──────────────────────────────────────────────────────────────
 AISS_DIR        = Path.home() / ".aiss"
 EVENTS_PLAIN_DIR = AISS_DIR / "events" / "plain"
+EVENTS_ENC_DIR   = AISS_DIR / "events" / "encrypted"  # read by aiss.index.get_index
 CONFIG_FILE      = AISS_DIR / "config.json"
 
 

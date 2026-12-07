@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "aiss-standard"
-version = "2.0.2"
+version = "2.1.0"
 description = "Agent Identity and Signature Standard — cryptographic trust primitive for autonomous AI agents"
 readme = "README.md"
 license = {text = "MIT"}
@@ -39,11 +39,13 @@ dependencies = [
     "canonicaljson>=2.0.0",
     "base58>=2.1.0",
     "cryptography>=41.0.0",
+    "rfc8785>=0.1.4,<0.2",
 ]
 
 [project.optional-dependencies]
 post-quantum    = ["liboqs-python>=0.8.0"]
 post-quantum-py = ["dilithium-py>=0.1.0"]
+post-quantum-native = ["cryptography>=48"]
 vigil           = []   # Vigil inclus dans le package, pas de dep supplémentaire
 dev = [
     "pytest>=7.0.0,<9.0.0",

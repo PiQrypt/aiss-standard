@@ -58,7 +58,11 @@ from aiss.identity import (
     secure_agent_key,
     create_rotation_attestation,
     create_rotation_pcp_event,
+    load_agent_pq_key,
 )
+
+# ── Local event storage ───────────────────────────────────────────────────────
+from aiss.memory import store_event, load_events
 
 # ── Core AISS-1 : Event stamping ──────────────────────────────────────────────
 from aiss.stamp import stamp_event, stamp_genesis_event
@@ -176,6 +180,9 @@ __all__ = [
     "generate_keypair", "derive_agent_id", "export_identity",
     "create_agent_identity", "load_agent_identity", "list_agent_identities",
     "secure_agent_key", "create_rotation_attestation", "create_rotation_pcp_event",
+    "load_agent_pq_key",
+    # Local event storage
+    "store_event", "load_events",
     # Stamping
     "stamp_event", "stamp_genesis_event",
     # Verification
