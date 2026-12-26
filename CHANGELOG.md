@@ -5,6 +5,27 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 
 ---
 
+## [2.1.1] - unreleased
+
+### Fixed
+
+- Monthly event files are no longer overwritten when unreadable: the store raises
+  `aiss.statefile.StateFileUnreadable` and leaves the file untouched.
+- Concurrent writers, threads or processes on the same machine, no longer lose events
+  written through `store_event` and `store_event_free` (file lock and atomic write).
+
+### Added
+
+- Keyword `strict` on `load_events` and `load_events_free` (default `False`, behaviour
+  unchanged).
+
+### Changed
+
+- Monthly event files are now rewritten with owner-only permissions (0600) and Unix line
+  endings.
+
+---
+
 ## [2.1.0] — 2026-12
 
 ### Added

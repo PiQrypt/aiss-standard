@@ -34,6 +34,7 @@ from pathlib import Path
 from typing import List, Dict, Any, Optional
 from datetime import datetime, timezone
 
+from aiss import statefile as _statefile
 from aiss.exceptions import AISSError
 from aiss.logger import get_logger
 
@@ -190,14 +191,10 @@ def store_event(
             ts if isinstance(ts, (int, float)) else int(time.time())
         ))
         ev_file = plain_dir / f"{month}.json"
-        events = []
-        if ev_file.exists():
-            try:
-                events = json.loads(ev_file.read_text())
-            except Exception:
-                events = []
-        events.append(event)
-        ev_file.write_text(json.dumps(events, indent=2))
+        with _statefile.locked(ev_file):
+            events = _statefile.read_json_strict(ev_file, list, list)
+            events.append(event)
+            _statefile.atomic_write_json(ev_file, events, indent=2)
         return
 
     store_event_free(event, agent_name=agent_name, session=session)
@@ -226,16 +223,11 @@ def _store_event_free(
     month    = _month_key(event.get("timestamp", int(time.time())))
     filepath = plain_dir / f"{month}.json"
 
-    events = []
-    if filepath.exists():
-        try:
-            events = json.loads(filepath.read_text())
-        except (json.JSONDecodeError, OSError):
-            events = []
-
-    offset = len(json.dumps(events).encode("utf-8")) if events else 0
-    events.append(event)
-    filepath.write_text(json.dumps(events, indent=2))
+    with _statefile.locked(filepath):
+        events = _statefile.read_json_strict(filepath, list, list)
+        offset = len(json.dumps(events).encode("utf-8")) if events else 0
+        events.append(event)
+        _statefile.atomic_write_json(filepath, events, indent=2)
 
     # Update index (non-critical)
     if INDEX_AVAILABLE and get_index:
@@ -278,6 +270,7 @@ def load_events(
     agent_name: Optional[str] = None,
     session: Any = None,
     base_dir: Optional[str] = None,
+    strict: bool = False,
 ) -> List[Dict[str, Any]]:
     """
     Load events from local memory.
@@ -288,6 +281,8 @@ def load_events(
         agent_name: Agent name for isolation (v1.8.4)
         session:    IdentitySession
         base_dir:   Override root directory (tests/CI)
+        strict:     If True, an unreadable event file raises
+                    aiss.statefile.StateFileUnreadable instead of being skipped
 
     Returns:
         List of events sorted by timestamp (ascending)
@@ -300,6 +295,9 @@ def load_events(
         for ev_file in sorted(plain_dir.glob("*.json")):
             if month and not ev_file.stem.startswith(month):
                 continue
+            if strict:
+                all_events.extend(_statefile.read_json_strict(ev_file, list, list))
+                continue
             try:
                 data = json.loads(ev_file.read_text())
                 if isinstance(data, list):
@@ -310,7 +308,7 @@ def load_events(
 
     return load_events_free(
         month=month, agent_id=agent_id,
-        agent_name=agent_name, session=session,
+        agent_name=agent_name, session=session, strict=strict,
     )
 
 
@@ -319,8 +317,14 @@ def load_events_free(
     agent_id: Optional[str] = None,
     agent_name: Optional[str] = None,
     session: Any = None,
+    strict: bool = False,
 ) -> List[Dict[str, Any]]:
-    """Load events from plaintext monthly JSON files."""
+    """
+    Load events from plaintext monthly JSON files.
+
+    strict=True: an unreadable file raises aiss.statefile.StateFileUnreadable
+    instead of being skipped with a warning.
+    """
     plain_dir = _get_plain_dir(agent_name, session)
     plain_dir.mkdir(parents=True, exist_ok=True)
 
@@ -329,6 +333,9 @@ def load_events_free(
 
     for f in files:
         if not f.exists():
+            continue
+        if strict:
+            all_events.extend(_statefile.read_json_strict(f, list, list))
             continue
         try:
             all_events.extend(json.loads(f.read_text()))
